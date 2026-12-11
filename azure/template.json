@@ -7,21 +7,41 @@
     "serviceName": { "type": "string", "defaultValue": "toolssupjobs" },
     "resourceGroupLocation": { "type": "string" },
     "sharedEnvResourceGroup": { "type": "string" },
+    "sharedManagementResourceGroup": { "type": "string" },
     "sharedAiSearchName": { "type": "string" },
-    "subnetResourceId": { "type": "string" },
+    "sharedEnvVirtualNetworkName": { "type": "string" },
+    "subnetObject": { "type": "object" },
+    "subnetServiceEndpointList": { "type": "array" },
+    "subnetDelegations": { "type": "array" },
+    "EnableRouteTableAssociation": { "type": "bool", "defaultValue": false },
+    "SharedRouteTableName": { "type": "string" },
+    "vnetRouteAllEnabled": { "type": "bool", "defaultValue": false },
     "workerAccessRestrictions": { "type": "array" },
+    "deployPrivateLinkedScopedResource": { "type": "bool" },
+    "logAnalyticsSubscriptionId": { "type": "string", "defaultValue": "[subscription().subscriptionId]" },
+    "logAnalyticsWorkspaceName": { "type": "string" },
     "sharedStorageAccountConnectionString": { "type": "securestring" },
-    "applicationInsightsConnectionString": { "type": "securestring" },
     "configurationStorageConnectionString": { "type": "securestring" },
     "refreshUserSearchIndexSchedule": { "type": "string", "defaultValue": "0 0 2 * * *" },
-    "appServicePlanSku": { "type": "string", "defaultValue": "S1" },
-    "tags": { "type": "object" }
+    "aspSize": { "type": "string", "defaultValue": "1" },
+    "aspInstances": { "type": "int", "defaultValue": 1 },
+    "aspSku": { "type": "string", "defaultValue": "Standard" },
+    "tags": { "type": "object" },
+    "utcValue": { "type": "string", "defaultValue": "[utcNow()]" }
   },
   "variables": {
+    "deploymentUrlBase": "https://raw.githubusercontent.com/SkillsFundingAgency/das-platform-building-blocks/master/templates/",
     "prefix": "[toLower(concat('das-', parameters('resourceEnvironmentName'), '-', parameters('serviceName')))]",
     "resourceGroupName": "[concat(variables('prefix'), '-rg')]",
     "functionAppName": "[concat(variables('prefix'), '-fa')]",
-    "appServicePlanName": "[concat(variables('prefix'), '-asp')]"
+    "appServicePlanName": "[concat(variables('prefix'), '-asp')]",
+    "subnetDeploymentName": "[concat(parameters('subnetObject').name, '-', parameters('utcValue'))]",
+    "appServicePlanDeploymentName": "[concat(variables('appServicePlanName'), '-', parameters('utcValue'))]",
+    "appInsightsDeploymentName": "[concat(variables('functionAppName'), '-application-insights-', parameters('utcValue'))]",
+    "functionAppDeploymentName": "[concat(variables('functionAppName'), '-', parameters('utcValue'))]",
+    "routeTableId": { "id": "[resourceId(subscription().subscriptionId, parameters('sharedEnvResourceGroup'), 'Microsoft.Network/routeTables', parameters('SharedRouteTableName'))]" },
+    "emptyObject": {},
+    "privateLinkScopeName": "[toLower(concat('das-', parameters('resourceEnvironmentName'), '-shared-ampls'))]"
   },
   "resources": [
     {
@@ -35,24 +55,93 @@
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2022-09-01",
-      "name": "[concat(variables('prefix'), '-function')]",
+      "name": "[variables('subnetDeploymentName')]",
+      "resourceGroup": "[parameters('sharedEnvResourceGroup')]",
+      "properties": {
+        "mode": "Incremental",
+        "templateLink": { "uri": "[concat(variables('deploymentUrlBase'), 'subnet.json')]", "contentVersion": "1.0.0.0" },
+        "parameters": {
+          "virtualNetworkName": { "value": "[parameters('sharedEnvVirtualNetworkName')]" },
+          "subnetName": { "value": "[parameters('subnetObject').name]" },
+          "subnetAddressPrefix": { "value": "[parameters('subnetObject').addressSpace]" },
+          "serviceEndpointList": { "value": "[parameters('subnetServiceEndpointList')]" },
+          "delegations": { "value": "[parameters('subnetDelegations')]" },
+          "routeTable": { "value": "[if(parameters('EnableRouteTableAssociation'), variables('routeTableId'), variables('emptyObject'))]" }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2022-09-01",
+      "name": "[variables('appServicePlanDeploymentName')]",
       "resourceGroup": "[variables('resourceGroupName')]",
       "dependsOn": ["[variables('resourceGroupName')]"],
       "properties": {
         "mode": "Incremental",
-        "expressionEvaluationOptions": { "scope": "inner" },
+        "templateLink": { "uri": "[concat(variables('deploymentUrlBase'), 'app-service-plan.json')]", "contentVersion": "1.0.0.0" },
+        "parameters": {
+          "appServicePlanName": { "value": "[variables('appServicePlanName')]" },
+          "aspSize": { "value": "[parameters('aspSize')]" },
+          "aspInstances": { "value": "[parameters('aspInstances')]" },
+          "nonASETier": { "value": "[parameters('aspSku')]" }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2022-09-01",
+      "name": "[variables('appInsightsDeploymentName')]",
+      "resourceGroup": "[variables('resourceGroupName')]",
+      "dependsOn": ["[variables('resourceGroupName')]"],
+      "properties": {
+        "mode": "Incremental",
+        "templateLink": { "uri": "[concat(variables('deploymentUrlBase'), 'application-insights.json')]", "contentVersion": "1.0.0.0" },
+        "parameters": {
+          "appInsightsName": { "value": "[variables('functionAppName')]" },
+          "attachedService": { "value": "[variables('functionAppName')]" },
+          "logAnalyticsWorkspaceId": { "value": "[resourceId(parameters('logAnalyticsSubscriptionId'), parameters('sharedManagementResourceGroup'), 'Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName'))]" }
+        }
+      }
+    },
+    {
+      "condition": "[parameters('deployPrivateLinkedScopedResource')]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2022-09-01",
+      "name": "[concat(variables('functionAppName'), '-private-link-scoped-', parameters('utcValue'))]",
+      "resourceGroup": "[parameters('sharedEnvResourceGroup')]",
+      "dependsOn": ["[variables('appInsightsDeploymentName')]"],
+      "properties": {
+        "mode": "Incremental",
+        "templateLink": { "uri": "[concat(variables('deploymentUrlBase'), 'private-linked-scoped-resource.json')]", "contentVersion": "1.0.0.0" },
+        "parameters": {
+          "privateLinkScopeName": { "value": "[variables('privateLinkScopeName')]" },
+          "scopedResourceName": { "value": "[variables('functionAppName')]" },
+          "scopedResourceId": { "value": "[reference(variables('appInsightsDeploymentName')).outputs.AppInsightsResourceId.value]" }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2022-09-01",
+      "name": "[variables('functionAppDeploymentName')]",
+      "resourceGroup": "[variables('resourceGroupName')]",
+      "dependsOn": ["[variables('appServicePlanDeploymentName')]", "[variables('subnetDeploymentName')]", "[variables('appInsightsDeploymentName')]"],
+      "properties": {
+        "mode": "Incremental",
+        "templateLink": { "uri": "[concat(variables('deploymentUrlBase'), 'function-app-v2.json')]", "contentVersion": "1.0.0.0" },
         "parameters": {
           "functionAppName": { "value": "[variables('functionAppName')]" },
           "appServicePlanName": { "value": "[variables('appServicePlanName')]" },
-          "appServicePlanSku": { "value": "[parameters('appServicePlanSku')]" },
-          "tags": { "value": "[parameters('tags')]" },
-          "subnetResourceId": { "value": "[parameters('subnetResourceId')]" },
-          "workerAccessRestrictions": { "value": "[parameters('workerAccessRestrictions')]" },
-          "appSettings": {
+          "appServicePlanResourceGroup": { "value": "[variables('resourceGroupName')]" },
+          "netFrameworkVersion": { "value": "v10.0" },
+          "subnetResourceId": { "value": "[reference(variables('subnetDeploymentName')).outputs.SubnetResourceId.value]" },
+          "ipSecurityRestrictions": { "value": "[parameters('workerAccessRestrictions')]" },
+          "vnetRouteAllEnabled": { "value": "[parameters('vnetRouteAllEnabled')]" },
+          "functionAppAppSettings": {
             "value": { "array": [
               { "name": "EnvironmentName", "value": "[parameters('environmentName')]" },
               { "name": "AzureWebJobsStorage", "value": "[parameters('sharedStorageAccountConnectionString')]" },
-              { "name": "APPLICATIONINSIGHTS_CONNECTION_STRING", "value": "[parameters('applicationInsightsConnectionString')]" },
+              { "name": "APPLICATIONINSIGHTS_CONNECTION_STRING", "value": "[reference(variables('appInsightsDeploymentName')).outputs.ConnectionString.value]" },
               { "name": "FUNCTIONS_EXTENSION_VERSION", "value": "~4" },
               { "name": "FUNCTIONS_WORKER_RUNTIME", "value": "dotnet-isolated" },
               { "name": "WEBSITE_RUN_FROM_PACKAGE", "value": "1" },
@@ -61,75 +150,23 @@
               { "name": "ConfigurationStorageConnectionString", "value": "[parameters('configurationStorageConnectionString')]" }
             ] }
           }
-        },
-        "template": {
-          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-          "contentVersion": "1.0.0.0",
-          "parameters": {
-            "functionAppName": { "type": "string" },
-            "appServicePlanName": { "type": "string" },
-            "appServicePlanSku": { "type": "string" },
-            "tags": { "type": "object" },
-            "subnetResourceId": { "type": "string" },
-            "workerAccessRestrictions": { "type": "array" },
-            "appSettings": { "type": "secureObject" }
-          },
-          "resources": [
-            {
-              "type": "Microsoft.Web/serverfarms",
-              "apiVersion": "2024-04-01",
-              "name": "[parameters('appServicePlanName')]",
-              "location": "[resourceGroup().location]",
-              "tags": "[parameters('tags')]",
-              "sku": { "name": "[parameters('appServicePlanSku')]", "capacity": 1 },
-              "properties": { "reserved": false }
-            },
-            {
-              "type": "Microsoft.Web/sites",
-              "apiVersion": "2024-04-01",
-              "name": "[parameters('functionAppName')]",
-              "location": "[resourceGroup().location]",
-              "tags": "[parameters('tags')]",
-              "kind": "functionapp",
-              "identity": { "type": "SystemAssigned" },
-              "dependsOn": ["[resourceId('Microsoft.Web/serverfarms', parameters('appServicePlanName'))]"],
-              "properties": {
-                "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', parameters('appServicePlanName'))]",
-                "httpsOnly": true,
-                "virtualNetworkSubnetId": "[parameters('subnetResourceId')]",
-                "siteConfig": {
-                  "netFrameworkVersion": "v10.0",
-                  "alwaysOn": true,
-                  "use32BitWorkerProcess": false,
-                  "minTlsVersion": "1.2",
-                  "ftpsState": "Disabled",
-                  "vnetRouteAllEnabled": true,
-                  "ipSecurityRestrictions": "[parameters('workerAccessRestrictions')]",
-                  "appSettings": "[parameters('appSettings').array]"
-                }
-              }
-            }
-          ],
-          "outputs": {
-            "principalId": { "type": "string", "value": "[reference(resourceId('Microsoft.Web/sites', parameters('functionAppName')), '2024-04-01', 'Full').identity.principalId]" }
-          }
         }
       }
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2022-09-01",
-      "name": "[concat(variables('prefix'), '-search-role')]",
+      "name": "[concat(variables('prefix'), '-search-role-', parameters('utcValue'))]",
       "resourceGroup": "[parameters('sharedEnvResourceGroup')]",
-      "dependsOn": ["[concat(variables('prefix'), '-function')]"],
+      "dependsOn": ["[variables('functionAppDeploymentName')]"],
       "properties": {
         "mode": "Incremental",
         "templateLink": {
-          "uri": "https://raw.githubusercontent.com/SkillsFundingAgency/das-platform-building-blocks/3.0.17/templates/role-assignments/role-assignment-ai-search.json",
+          "uri": "[concat(variables('deploymentUrlBase'), 'role-assignments/role-assignment-ai-search.json')]",
           "contentVersion": "1.0.0.0"
         },
         "parameters": {
-          "principalId": { "value": "[reference(concat(variables('prefix'), '-function')).outputs.principalId.value]" },
+          "principalId": { "value": "[reference(variables('functionAppDeploymentName')).outputs.managedServiceIdentityId.value]" },
           "assignmentType": { "value": "AiSearchIndexContributor" },
           "resourceName": { "value": "[parameters('sharedAiSearchName')]" }
         }
@@ -139,6 +176,6 @@
   "outputs": {
     "FunctionAppName": { "type": "string", "value": "[variables('functionAppName')]" },
     "ResourceGroupName": { "type": "string", "value": "[variables('resourceGroupName')]" },
-    "ManagedIdentityPrincipalId": { "type": "string", "value": "[reference(concat(variables('prefix'), '-function')).outputs.principalId.value]" }
+    "ManagedIdentityPrincipalId": { "type": "string", "value": "[reference(variables('functionAppDeploymentName')).outputs.managedServiceIdentityId.value]" }
   }
 }

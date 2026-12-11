@@ -67,19 +67,19 @@ Each deployment waits for competing deployments, provisions ARM resources, gener
 | --- | --- |
 | `SubscriptionId`, `Tenant`, `ResourceEnvironmentName`, `EnvironmentName`, `ResourceGroupLocation`, `SharedEnvResourceGroup`, `Tags` | Deployment context; `Tags` is a JSON object |
 | `SharedAiSearchName`, `AzureSearchBaseUrl` | Existing reservations Search service name and matching HTTPS endpoint |
-| `SubnetResourceId`, `WorkerAccessRestrictions` | Existing delegated App Service subnet and JSON access-restriction array |
+| `SubnetObject`, `SharedEnvVirtualNetworkName`, `SubnetServiceEndpointList`, `SubnetDelegations`, `EnableRouteTableAssociation`, `SharedRouteTableName`, `vnetRouteAllEnabled`, `WorkerAccessRestrictions` | `SubnetObject=$(Subnet-toolssupjobs)` in the RELEASE group; the subnet `toolssupjobs-sn` is created in the shared VNet. Remaining values come from the shared groups |
 | `SharedStorageAccountConnectionString` | Secret: Functions queue, trigger state and distributed lease |
 | `ConfigurationStorageConnectionString`, `ConfigurationStorageAccountName` | Secret connection string and account name for DAS configuration storage |
-| `ApplicationInsightsConnectionString` | Secret: existing Application Insights connection |
+| `SharedManagementResourceGroup`, `LogAnalyticsWorkspaceName`, `DeployPrivateLinkedScopedResource` | Log Analytics workspace the Function App's Application Insights is linked to, and whether it joins the shared AMPLS |
 | `EmployerProfilesApiBaseUrl` | HTTPS Profiles API root URL, before `/api/users` |
 | `EmployerProfilesApiIdentifier` | Existing Entra identifier for the Profiles API; maps to `EmployerProfilesApiIdentifierUri` in application config |
 | `RefreshUserSearchIndexSchedule` | Optional NCRONTAB override; default `0 0 2 * * *`, UTC |
-| `AppServicePlanSku` | Optional plan SKU override; default S1 |
+| `AspSku`, `AspSize`, `AspInstances` | Optional plan overrides; default Standard, size 1, 1 instance (S1) |
 
 ARM supplies host settings `AzureWebJobsStorage`, `EnvironmentName`, `RefreshUserSearchIndexSchedule`, `APPLICATIONINSIGHTS_CONNECTION_STRING`, `ConfigNames=SFA.DAS.Tools.Support.Jobs_1.0` and `ConfigurationStorageConnectionString`. The timer schedule stays in Function App settings because the Functions host cannot read worker-only table configuration.
 
 Application settings are under `ToolsSupportJobs` in the configuration table: `AzureSearchBaseUrl`, `EmployerProfilesApiBaseUrl`, `EmployerProfilesApiIdentifierUri`, `PageSize` (1000), `VerificationAttempts` (12) and `VerificationDelaySeconds` (5). Environment variables using the `ToolsSupportJobs__` prefix can override these. LOCAL/DEV can use only the environment settings exported by Core Tools without a table connection; deployed environments require the versioned table configuration.
 
-The ARM template creates a Windows S1 plan, .NET 10 isolated Function App, system-assigned managed identity, Always On and VNet integration. It assigns the platform `AiSearchIndexContributor` role at the existing shared Search service scope. The shared app-role step grants the Function App the Profiles API `Default` role using `das-app-role-assignments-CDS` (DevTest) or `das-app-role-assignments-FCS` (PP/PROD/MO). The appropriate deployment identity needs permission to create the resources and assign Search access; the app-role connection needs Entra assignment permissions.
+The ARM template uses the das-platform-building-blocks templates to create the `toolssupjobs-sn` subnet, a Windows S1 plan, .NET 10 isolated Function App, its Application Insights, system-assigned managed identity, Always On and VNet integration. It assigns the platform `AiSearchIndexContributor` role at the existing shared Search service scope. The shared app-role step grants the Function App the Profiles API `Default` role using `das-app-role-assignments-CDS` (DevTest) or `das-app-role-assignments-FCS` (PP/PROD/MO). The appropriate deployment identity needs permission to create the resources and assign Search access; the app-role connection needs Entra assignment permissions.
 
 Confirm routes/DNS permit Profiles API, Search, configuration storage and job storage access. Search must allow Entra/RBAC data-plane authentication. Storage uses connection strings. A successful local build does not verify these permissions or network paths.
