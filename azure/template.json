@@ -110,6 +110,7 @@
         "routeTableId": {
             "id": "[resourceId(subscription().subscriptionId, parameters('sharedEnvResourceGroup'), 'Microsoft.Network/routeTables', parameters('SharedRouteTableName'))]"
         },
+        "emptyObject": {},
         "configNames": "SFA.DAS.Tools.Support.Jobs"
     },
     "resources": [
