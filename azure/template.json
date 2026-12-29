@@ -60,7 +60,7 @@
         },
         "appServicePlanTier": {
             "type": "string",
-            "defaultValue": "standard"
+            "defaultValue": "Standard"
         },
         "logAnalyticsSubscriptionId": {
             "type": "string",
