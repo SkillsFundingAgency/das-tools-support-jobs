@@ -92,6 +92,12 @@
             "metadata": {
                 "description": "Determines whether to enable route table association on subnet"
             }
+        },
+        "sharedAiSearchName": {
+            "type": "string",
+            "metadata": {
+                "description": "Name of the shared AI Search service the function app is granted index contributor access to"
+            }
         }
     },
     "variables": {
@@ -102,7 +108,8 @@
         "appServicePlanName": "[concat(variables('resourceNamePrefix'), '-asp')]",
         "privateLinkScopeName": "[toLower(concat('das-', parameters('resourceEnvironmentName'),'-shared-ampls'))]",
         "routeTableId": {
-            "id": "[resourceId(subscription().subscriptionId, parameters('sharedEnvResourceGroup'), 'Microsoft.Network/routeTables', parameters('SharedRouteTableName'))]",
+            "id": "[resourceId(subscription().subscriptionId, parameters('sharedEnvResourceGroup'), 'Microsoft.Network/routeTables', parameters('SharedRouteTableName'))]"
+        },
         "configNames": "SFA.DAS.Tools.Support.Jobs"
     },
     "resources": [
@@ -356,7 +363,7 @@
                 },
                 "parameters": {
                     "principalId": {
-                        "value": "[reference(concat('function-app-legalentities-', parameters('utcValue'))).outputs.managedServiceIdentityId.value]"
+                        "value": "[reference(concat(variables('functionAppName'), '-', parameters('utcValue'))).outputs.managedServiceIdentityId.value]"
                     },
                     "assignmentType": {
                         "value": "AiSearchIndexContributor"
@@ -365,7 +372,10 @@
                         "value": "[parameters('sharedAiSearchName')]"
                     }
                 }
-            }
+            },
+            "dependsOn": [
+                "[concat(variables('functionAppName'), '-', parameters('utcValue'))]"
+            ]
         }
     ],
     "outputs": {
