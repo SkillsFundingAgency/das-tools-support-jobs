@@ -98,6 +98,9 @@
             "metadata": {
                 "description": "Name of the shared AI Search service the function app is granted index contributor access to"
             }
+        },
+        "refreshUserSearchIndexSchedule": {
+            "type": "string"
         }
     },
     "variables": {
@@ -111,7 +114,7 @@
             "id": "[resourceId(subscription().subscriptionId, parameters('sharedEnvResourceGroup'), 'Microsoft.Network/routeTables', parameters('SharedRouteTableName'))]"
         },
         "emptyObject": {},
-        "configNames": "SFA.DAS.Tools.Support.Jobs"
+        "configNames": "SFA.DAS.Tools.Support.Jobs_1.0"
     },
     "resources": [
         {
@@ -313,6 +316,10 @@
                                 {
                                     "name": "WEBSITE_RUN_FROM_PACKAGE",
                                     "value": "1"
+                                },
+                                {
+                                    "name": "RefreshUserSearchIndexSchedule",
+                                    "value": "[parameters('refreshUserSearchIndexSchedule')]"
                                 }
                             ]
                         }
