@@ -94,10 +94,7 @@
             }
         },
         "sharedAiSearchName": {
-            "type": "string",
-            "metadata": {
-                "description": "Name of the shared AI Search service the function app is granted index contributor access to"
-            }
+            "type": "string"
         },
         "refreshUserSearchIndexSchedule": {
             "type": "string"
