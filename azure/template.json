@@ -60,7 +60,7 @@
         },
         "appServicePlanTier": {
             "type": "string",
-            "defaultValue": "standard"
+            "defaultValue": "Standard"
         },
         "logAnalyticsSubscriptionId": {
             "type": "string",
@@ -92,6 +92,12 @@
             "metadata": {
                 "description": "Determines whether to enable route table association on subnet"
             }
+        },
+        "sharedAiSearchName": {
+            "type": "string"
+        },
+        "refreshUserSearchIndexSchedule": {
+            "type": "string"
         }
     },
     "variables": {
@@ -102,8 +108,10 @@
         "appServicePlanName": "[concat(variables('resourceNamePrefix'), '-asp')]",
         "privateLinkScopeName": "[toLower(concat('das-', parameters('resourceEnvironmentName'),'-shared-ampls'))]",
         "routeTableId": {
-            "id": "[resourceId(subscription().subscriptionId, parameters('sharedEnvResourceGroup'), 'Microsoft.Network/routeTables', parameters('SharedRouteTableName'))]",
-        "configNames": "__SolutionBaseName__" //PLACEHOLDER
+            "id": "[resourceId(subscription().subscriptionId, parameters('sharedEnvResourceGroup'), 'Microsoft.Network/routeTables', parameters('SharedRouteTableName'))]"
+        },
+        "emptyObject": {},
+        "configNames": "SFA.DAS.Tools.Support.Jobs_1.0"
     },
     "resources": [
         {
@@ -305,6 +313,10 @@
                                 {
                                     "name": "WEBSITE_RUN_FROM_PACKAGE",
                                     "value": "1"
+                                },
+                                {
+                                    "name": "RefreshUserSearchIndexSchedule",
+                                    "value": "[parameters('refreshUserSearchIndexSchedule')]"
                                 }
                             ]
                         }
@@ -342,6 +354,33 @@
             "dependsOn": [
                 "[concat(variables('functionAppName'), '-', parameters('utcValue'))]"
             ]
+        },
+        {
+            "apiVersion": "2021-04-01",
+            "name": "[concat('role-assignment-', variables('functionAppName'), '-ai-', parameters('utcValue'))]",
+            "type": "Microsoft.Resources/deployments",
+            "resourceGroup": "[parameters('sharedEnvResourceGroup')]",
+            "properties": {
+                "mode": "Incremental",
+                "templateLink": {
+                    "uri": "[concat(variables('deploymentUrlBase'),'role-assignments/role-assignment-ai-search.json')]",
+                    "contentVersion": "1.0.0.0"
+                },
+                "parameters": {
+                    "principalId": {
+                        "value": "[reference(concat(variables('functionAppName'), '-', parameters('utcValue'))).outputs.managedServiceIdentityId.value]"
+                    },
+                    "assignmentType": {
+                        "value": "AiSearchIndexContributor"
+                    },
+                    "resourceName": {
+                        "value": "[parameters('sharedAiSearchName')]"
+                    }
+                }
+            },
+            "dependsOn": [
+                "[concat(variables('functionAppName'), '-', parameters('utcValue'))]"
+            ]
         }
     ],
     "outputs": {
@@ -355,4 +394,3 @@
         }
     }
 }
-

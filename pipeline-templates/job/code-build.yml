@@ -29,7 +29,7 @@ jobs:
       command: publish
       publishWebProjects: false
       projects: src/${{ parameters.SolutionBaseName }}.Functions/${{ parameters.SolutionBaseName }}.Functions.csproj
-      arguments: -o $(Build.ArtifactStagingDirectory)/publish/${{ parameters.SolutionBaseName }}.Functions/${{ parameters.SolutionBaseName }}.Functions -c ${{ parameters.BuildConfiguration }} --no-build
+      arguments: -o $(Build.ArtifactStagingDirectory)/publish/${{ parameters.SolutionBaseName }}.Functions -c ${{ parameters.BuildConfiguration }} --no-build
       modifyOutputPath: false
       zipAfterPublish: true
   - task: CopyFiles@2
